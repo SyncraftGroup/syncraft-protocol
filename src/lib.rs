@@ -184,10 +184,11 @@ pub struct ThemeDescriptor {
     /// Font faces shipped inside the package.
     #[serde(default)]
     pub fonts: Vec<ThemeFont>,
-    /// Optional homepage document, relative to the package root.
-    /// CSS and images referenced by it are resolved inside the package.
+    /// Optional homepage payload. Older web themes use a string path; the
+    /// desktop client uses an object carrying a `script` and fallback
+    /// `blocks`. Stored untyped so packaging accepts both.
     #[serde(default)]
-    pub home: Option<String>,
+    pub home: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -417,5 +418,23 @@ mod tests {
             loader_version: "0.17.0".into(),
         };
         assert_ne!(version.cache_key(), other.cache_key());
+    }
+
+    #[test]
+    fn theme_descriptor_accepts_both_home_formats() {
+        // Older web themes point at an HTML document.
+        let web: ThemeDescriptor =
+            serde_json::from_str(r#"{"name":"Web","home":"home.html"}"#).unwrap();
+        assert!(web.home.is_some());
+
+        // The desktop format uses an object with a script and fallback blocks.
+        let desktop: ThemeDescriptor =
+            serde_json::from_str(r#"{"name":"Desk","home":{"script":"home.js","blocks":[]}}"#)
+                .unwrap();
+        assert_eq!(desktop.name.as_deref(), Some("Desk"));
+        assert_eq!(
+            desktop.home.as_ref().and_then(|home| home.get("script")),
+            Some(&serde_json::Value::String("home.js".into()))
+        );
     }
 }
